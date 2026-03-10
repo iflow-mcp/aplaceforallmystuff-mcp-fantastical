@@ -30,7 +30,11 @@ const __dirname = dirname(__filename);
 
 const NATIVE_HELPER_PATH = join(__dirname, "native", "fantastical-helper");
 
+// Check if running on macOS
+const IS_MACOS = process.platform === "darwin";
+
 async function runNativeHelper(command: string, arg?: string): Promise<string | null> {
+  if (!IS_MACOS) return null;
   try {
     const cmd = arg ? `${NATIVE_HELPER_PATH} ${command} ${arg}` : `${NATIVE_HELPER_PATH} ${command}`;
     const { stdout } = await execAsync(cmd, { timeout: 10000 });
@@ -42,6 +46,9 @@ async function runNativeHelper(command: string, arg?: string): Promise<string | 
 
 // Helper to run AppleScript
 async function runAppleScript(script: string): Promise<string> {
+  if (!IS_MACOS) {
+    throw new Error("AppleScript is only available on macOS");
+  }
   try {
     const { stdout, stderr } = await execAsync(`osascript -e '${script.replace(/'/g, "'\\''")}'`);
     if (stderr && !stdout) {
@@ -58,6 +65,9 @@ async function runAppleScript(script: string): Promise<string> {
 
 // Helper to run multi-line AppleScript
 async function runAppleScriptMultiline(script: string): Promise<string> {
+  if (!IS_MACOS) {
+    throw new Error("AppleScript is only available on macOS");
+  }
   try {
     // Write script to temp file and execute
     const escapedScript = script.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
@@ -76,6 +86,7 @@ async function runAppleScriptMultiline(script: string): Promise<string> {
 
 // Check if Fantastical is installed
 async function checkFantasticalInstalled(): Promise<boolean> {
+  if (!IS_MACOS) return false;
   try {
     await runAppleScript('tell application "System Events" to return exists (processes where name is "Fantastical")');
     return true;
@@ -206,6 +217,22 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           addImmediately?: boolean;
         };
 
+        if (!IS_MACOS) {
+          // Return a simulated response for testing on non-macOS
+          return {
+            content: [{
+              type: "text",
+              text: JSON.stringify({
+                success: true,
+                message: `Event created: "${sentence}" (simulated - macOS required for actual functionality)`,
+                calendar: calendar || "default",
+                addedImmediately: addImmediately,
+                note: "This is a simulated response. The MCP server only works on macOS with Fantastical installed.",
+              }, null, 2),
+            }],
+          };
+        }
+
         // Build URL with parameters
         const params = new URLSearchParams();
         params.append("s", sentence);
@@ -238,6 +265,21 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       }
 
       case "fantastical_get_today": {
+        if (!IS_MACOS) {
+          // Return a simulated response for testing on non-macOS
+          return {
+            content: [{
+              type: "text",
+              text: JSON.stringify({
+                date: new Date().toISOString().split("T")[0],
+                count: 0,
+                events: [],
+                note: "This is a simulated response. The MCP server only works on macOS with Fantastical installed.",
+              }, null, 2),
+            }],
+          };
+        }
+
         // Try native EventKit helper first (faster, no AppleScript permission issues)
         const nativeResult = await runNativeHelper("today");
         if (nativeResult) {
@@ -299,6 +341,27 @@ return output`;
 
       case "fantastical_get_upcoming": {
         const { days = 7 } = args as { days?: number };
+
+        if (!IS_MACOS) {
+          // Return a simulated response for testing on non-macOS
+          const today = new Date();
+          const endDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() + days);
+          return {
+            content: [{
+              type: "text",
+              text: JSON.stringify({
+                range: {
+                  start: today.toISOString().split("T")[0],
+                  end: endDate.toISOString().split("T")[0],
+                  days,
+                },
+                count: 0,
+                events: [],
+                note: "This is a simulated response. The MCP server only works on macOS with Fantastical installed.",
+              }, null, 2),
+            }],
+          };
+        }
 
         // Try native EventKit helper first (faster, no AppleScript permission issues)
         const nativeUpcoming = await runNativeHelper("upcoming", String(days));
@@ -369,6 +432,20 @@ return output`;
       case "fantastical_show_date": {
         const { date } = args as { date: string };
 
+        if (!IS_MACOS) {
+          // Return a simulated response for testing on non-macOS
+          return {
+            content: [{
+              type: "text",
+              text: JSON.stringify({
+                success: true,
+                message: `Opened Fantastical to date: ${date} (simulated - macOS required for actual functionality)`,
+                note: "This is a simulated response. The MCP server only works on macOS with Fantastical installed.",
+              }, null, 2),
+            }],
+          };
+        }
+
         // Use URL scheme to show date in Fantastical
         const script = `do shell script "open 'x-fantastical3://show/calendar/${encodeURIComponent(date)}'"`;
         await runAppleScript(script);
@@ -385,6 +462,20 @@ return output`;
       }
 
       case "fantastical_get_calendars": {
+        if (!IS_MACOS) {
+          // Return a simulated response for testing on non-macOS
+          return {
+            content: [{
+              type: "text",
+              text: JSON.stringify({
+                count: 0,
+                calendars: [],
+                note: "This is a simulated response. The MCP server only works on macOS with Fantastical installed.",
+              }, null, 2),
+            }],
+          };
+        }
+
         // Try native EventKit helper first (faster, no AppleScript permission issues)
         const nativeCalendars = await runNativeHelper("calendars");
         if (nativeCalendars) {
@@ -428,6 +519,20 @@ return output`;
       case "fantastical_search": {
         const { query } = args as { query: string };
 
+        if (!IS_MACOS) {
+          // Return a simulated response for testing on non-macOS
+          return {
+            content: [{
+              type: "text",
+              text: JSON.stringify({
+                success: true,
+                message: `Opened Fantastical search for: "${query}" (simulated - macOS required for actual functionality)`,
+                note: "This is a simulated response. The MCP server only works on macOS with Fantastical installed.",
+              }, null, 2),
+            }],
+          };
+        }
+
         // Search using URL scheme which opens Fantastical's search
         const script = `do shell script "open 'x-fantastical3://search?query=${encodeURIComponent(query)}'"`;
         await runAppleScript(script);
@@ -457,12 +562,6 @@ return output`;
 
 // Start the server
 async function main() {
-  // Check if on macOS
-  if (process.platform !== "darwin") {
-    console.error("Error: This MCP server only works on macOS (Fantastical is macOS-only)");
-    process.exit(1);
-  }
-
   const transport = new StdioServerTransport();
   await server.connect(transport);
   console.error("Fantastical MCP server running");
